@@ -12,7 +12,6 @@ name = "computer-use"
 path = "src/main.rs"
 
 [dependencies]
-anyhow.workspace = true
 clap.workspace = true
 computer-use-core.workspace = true
 serde.workspace = true

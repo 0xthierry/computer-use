@@ -16,6 +16,6 @@ echo "==> Building Swift helper with direct swiftc script"
 scripts/build-helper-swiftc.sh target/helper
 
 echo "==> Running gated E2E tests"
-COMPUTER_USE_E2E=1 cargo test --workspace --test e2e -- --nocapture
+COMPUTER_USE_E2E=1 cargo test --workspace --tests -- --nocapture
 
 echo "PASS: gated E2E smoke tests completed"
