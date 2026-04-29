@@ -1,23 +1,4 @@
-import AppKit
-import ApplicationServices
-import CoreGraphics
 import Foundation
-
-struct StandardResponse<T: Encodable>: Encodable {
-    let success: Bool
-    let data: T?
-    let error: ErrorBody?
-}
-
-struct ErrorBody: Encodable {
-    let code: String
-    let message: String
-}
-
-struct PermissionStatus: Encodable {
-    let accessibilityTrusted: Bool
-    let screenCapturePreflight: Bool
-}
 
 func printJSON<T: Encodable>(_ value: T) {
     let encoder = JSONEncoder()
@@ -33,37 +14,35 @@ func printJSON<T: Encodable>(_ value: T) {
     }
 }
 
-func permissionStatus(prompt: Bool) -> PermissionStatus {
-    let accessibilityTrusted: Bool
-    if prompt {
-        accessibilityTrusted = AXIsProcessTrustedWithOptions([
-            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
-        ] as CFDictionary)
-    } else {
-        accessibilityTrusted = AXIsProcessTrusted()
-    }
+func success<T: Encodable>(_ data: T) {
+    printJSON(StandardResponse(success: true, data: data, error: Optional<ErrorBody>.none))
+}
 
-    return PermissionStatus(
-        accessibilityTrusted: accessibilityTrusted,
-        screenCapturePreflight: CGPreflightScreenCaptureAccess()
-    )
+func failure(_ error: ErrorBody, exitCode: Int32 = 1) -> Never {
+    printJSON(StandardResponse<EmptyData>(success: false, data: nil, error: error))
+    exit(exitCode)
+}
+
+func runJSONRequest() {
+    do {
+        let input = FileHandle.standardInput.readDataToEndOfFile()
+        let request = try JSONDecoder().decode(HelperRequest.self, from: input)
+        try dispatch(request)
+    } catch let error as ErrorBody {
+        failure(error)
+    } catch {
+        failure(ErrorBody(code: "invalid_arguments", message: error.localizedDescription))
+    }
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
 let command = args.first ?? "status"
 
 switch command {
-case "status", "permissions":
-    let status = permissionStatus(prompt: args.contains("--prompt"))
-    printJSON(StandardResponse(success: true, data: status, error: Optional<ErrorBody>.none))
-case "request-screen-capture":
-    let granted = CGRequestScreenCaptureAccess()
-    printJSON(StandardResponse(success: true, data: ["screenCaptureGranted": granted], error: Optional<ErrorBody>.none))
+case "json": runJSONRequest()
+case "status", "permissions": success(permissionStatus(prompt: args.contains("--prompt")))
+case "request-screen-capture": success(requestPermission("screen_recording"))
+case "list_apps": success(AppsData(apps: listApps()))
 default:
-    printJSON(StandardResponse<[String: String]>(
-        success: false,
-        data: nil,
-        error: ErrorBody(code: "unknown_command", message: "Unknown helper command: \(command)")
-    ))
-    exit(64)
+    failure(ErrorBody(code: "unknown_command", message: "Unknown helper command: \(command)"), exitCode: 64)
 }

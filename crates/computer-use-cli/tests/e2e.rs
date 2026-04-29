@@ -1,6 +1,6 @@
 mod common;
 
-use common::{build_helper, run_cli, run_cli_json, skip_if_not_e2e};
+use common::{AppUseGuard, build_helper, run_cli, run_cli_json, skip_if_not_e2e};
 use serde_json::Value;
 use std::process::Command as ProcessCommand;
 
@@ -50,7 +50,6 @@ fn cli_doctor_json_contract_includes_required_checks() {
 
     let json = run_cli_json(&["doctor", "--json"]);
     assert_eq!(json.get("success").and_then(Value::as_bool), Some(true));
-
     let checks = json
         .pointer("/data/checks")
         .and_then(Value::as_array)
@@ -62,6 +61,7 @@ fn cli_doctor_json_contract_includes_required_checks() {
         "accessibility_permission",
         "screen_recording_permission",
         "daemon",
+        "app_enumeration",
     ] {
         assert!(
             checks
@@ -78,28 +78,7 @@ fn cli_edge_cases_return_clear_errors_without_side_effects() {
         return;
     }
 
-    for (name, args, expected_stderr) in [
-        (
-            "missing open app",
-            ["open", "--json"].as_slice(),
-            "required",
-        ),
-        (
-            "invalid mouse button",
-            ["mouse", "down", "sideways", "--json"].as_slice(),
-            "invalid value",
-        ),
-        (
-            "missing get attr name",
-            ["get", "attr", "@e1", "--json"].as_slice(),
-            "required",
-        ),
-        (
-            "unknown command",
-            ["definitely-not-a-command", "--json"].as_slice(),
-            "unrecognized subcommand",
-        ),
-    ] {
+    for (name, args, expected_stderr) in edge_cases() {
         let output = run_cli(args);
         assert!(!output.status.success(), "{name} should fail");
         assert!(
@@ -137,21 +116,146 @@ fn helper_unknown_command_returns_error_json() {
 }
 
 #[test]
-#[ignore = "future TextEdit flow requires implemented helper-backed open/snapshot/click/type commands"]
-fn textedit_open_snapshot_click_type_flow() {
-    if skip_if_not_e2e("textedit_open_snapshot_click_type_flow") {
+fn textedit_open_snapshot_focus_type_flow() {
+    if skip_if_not_e2e("textedit_open_snapshot_focus_type_flow") || !accessibility_enabled() {
         return;
     }
 
-    panic!("TextEdit E2E flow is blocked until helper-backed commands are implemented");
+    let textedit = AppUseGuard::new("TextEdit", "com.apple.TextEdit");
+    if textedit.was_running() {
+        eprintln!(
+            "skipping TextEdit mutation flow: TextEdit was already running; not safe to close user documents"
+        );
+        return;
+    }
+
+    let safe_text = "computer-use e2e smoke";
+    let opened = run_cli_json(&["open", "TextEdit", "--json"]);
+    assert_eq!(
+        opened.pointer("/data/app/bundleId").and_then(Value::as_str),
+        Some("com.apple.TextEdit")
+    );
+
+    let _ = run_cli_json(&["press", "Escape", "--json"]);
+    let _ = run_cli_json(&["press", "Command+N", "--json"]);
+    let snapshot = run_cli_json(&["snapshot", "--app", "TextEdit", "-i", "--json"]);
+    let editable_ref = find_editable_ref(&snapshot)
+        .unwrap_or_else(|| panic!("snapshot did not include an editable ref: {snapshot:#}"));
+
+    let _ = run_cli_json(&["focus", &editable_ref, "--json"]);
+    let _ = run_cli_json(&["keyboard", "type", safe_text, "--json"]);
+    let after = run_cli_json(&["snapshot", "--app", "TextEdit", "--json"]);
+    assert!(
+        snapshot_contains_text(&after, safe_text),
+        "typed text was not visible in follow-up snapshot"
+    );
 }
 
 #[test]
-#[ignore = "future screenshot flow requires implemented helper-backed snapshot/screenshot commands and Screen Recording permission"]
-fn screenshot_and_annotated_screenshot_flow() {
-    if skip_if_not_e2e("screenshot_and_annotated_screenshot_flow") {
+fn screenshot_flow_when_screen_recording_is_granted() {
+    if skip_if_not_e2e("screenshot_flow_when_screen_recording_is_granted")
+        || !screen_recording_enabled()
+    {
         return;
     }
 
-    panic!("Screenshot E2E flow is blocked until helper-backed screenshot support is implemented");
+    let _textedit = AppUseGuard::new("TextEdit", "com.apple.TextEdit");
+    let _ = run_cli_json(&["open", "TextEdit", "--json"]);
+    let json = run_cli_json(&["screenshot", "target/e2e/screenshot.png", "--json"]);
+    let path = json
+        .pointer("/data/path")
+        .and_then(Value::as_str)
+        .expect("screenshot path");
+    assert!(
+        std::path::Path::new(path).exists(),
+        "screenshot file should exist: {path}"
+    );
+    assert!(
+        json.pointer("/data/width")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            > 0
+    );
+    assert!(
+        json.pointer("/data/height")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            > 0
+    );
+}
+
+fn edge_cases() -> Vec<(&'static str, &'static [&'static str], &'static str)> {
+    vec![
+        ("missing open app", &["open", "--json"], "required"),
+        (
+            "invalid mouse button",
+            &["mouse", "down", "sideways", "--json"],
+            "invalid value",
+        ),
+        (
+            "missing get attr name",
+            &["get", "attr", "@e1", "--json"],
+            "required",
+        ),
+        (
+            "unknown command",
+            &["definitely-not-a-command", "--json"],
+            "unrecognized subcommand",
+        ),
+    ]
+}
+
+fn accessibility_enabled() -> bool {
+    let status = run_cli_json(&["permissions", "status", "--json"]);
+    let enabled = status
+        .pointer("/data/accessibilityTrusted")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if !enabled {
+        eprintln!("skipping TextEdit flow: Accessibility permission is not granted");
+    }
+    enabled
+}
+
+fn screen_recording_enabled() -> bool {
+    let status = run_cli_json(&["permissions", "status", "--json"]);
+    let enabled = status
+        .pointer("/data/screenCapturePreflight")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if !enabled {
+        eprintln!("skipping screenshot flow: Screen Recording permission is not granted");
+    }
+    enabled
+}
+
+fn find_editable_ref(snapshot: &Value) -> Option<String> {
+    snapshot
+        .pointer("/data/refs")
+        .and_then(Value::as_object)?
+        .iter()
+        .find_map(|(name, info)| {
+            let editable = info
+                .get("editable")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            editable.then(|| format!("@{name}"))
+        })
+}
+
+fn snapshot_contains_text(snapshot: &Value, text: &str) -> bool {
+    snapshot
+        .pointer("/data/tree")
+        .and_then(Value::as_str)
+        .is_some_and(|tree| tree.contains(text))
+        || snapshot
+            .pointer("/data/refs")
+            .and_then(Value::as_object)
+            .is_some_and(|refs| {
+                refs.values().any(|info| {
+                    info.get("value")
+                        .and_then(Value::as_str)
+                        .is_some_and(|value| value.contains(text))
+                })
+            })
 }

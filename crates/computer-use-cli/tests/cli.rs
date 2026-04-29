@@ -13,23 +13,35 @@ fn doctor_json_returns_standard_success_response() {
 }
 
 #[test]
-fn helper_backed_commands_are_explicitly_not_implemented() {
+fn optional_stream_is_explicitly_not_implemented() {
     let mut cmd = Command::cargo_bin("computer-use").expect("binary exists");
-    cmd.args(["apps", "--json"])
+    cmd.args(["stream", "status", "--json"])
         .assert()
         .code(2)
         .stderr(predicate::str::contains("not_implemented"))
-        .stderr(predicate::str::contains("daemon/helper execution path"));
+        .stderr(predicate::str::contains("optional later feature"));
 }
 
 #[test]
-fn config_show_json_returns_standard_success_response() {
-    let mut cmd = Command::cargo_bin("computer-use").expect("binary exists");
-    cmd.args(["config", "show", "--json"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("\"success\": true"))
-        .stdout(predicate::str::contains("screenshotDir"));
+fn skills_list_json_returns_bundled_skills() {
+    let output = Command::cargo_bin("computer-use")
+        .expect("binary exists")
+        .args(["skills", "list", "--json"])
+        .output()
+        .expect("command runs");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: Value = serde_json::from_slice(&output.stdout).expect("stdout is JSON");
+    assert_eq!(json["success"], true);
+    assert!(
+        json["data"]["skills"]
+            .as_array()
+            .is_some_and(|items| { items.iter().any(|item| item["name"] == "core") })
+    );
 }
 
 #[test]
@@ -52,9 +64,7 @@ fn config_show_applies_environment_overrides() {
         "config show failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-
     let json: Value = serde_json::from_slice(&output.stdout).expect("stdout is JSON");
-    assert_eq!(json["success"], true);
     assert_eq!(json["data"]["screenshotDir"], "/tmp/computer-use-env-shots");
     assert_eq!(json["data"]["annotate"], true);
     assert_eq!(json["data"]["maxOutput"], 1234);
