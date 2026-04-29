@@ -7,6 +7,22 @@
 
 The project intentionally does **not** implement MCP: no MCP mode, server, transport, tests, or docs are part of the product surface.
 
+## Vibe-coded, with guardrails
+
+This project was vibe-coded with AI assistance. The goal was to move quickly while keeping enough guardrails in place to avoid the usual failure modes of vibe-coded projects: giant files, untested behavior, fake mocks, regressions, and code that only works in the agent transcript.
+
+The guardrails used here were:
+
+- **Complexity limits:** `scripts/metrics.py` fails when files, functions, or branch complexity get too large. This forced the CLI, daemon, protocol, and Swift helper into smaller modules instead of one big generated blob.
+- **A single quality gate:** `scripts/quality.sh` is the final handoff check. It runs formatting, clippy, the Rust test suite, direct Swift helper compilation, and metrics.
+- **Typed boundaries:** the CLI, daemon, and helper communicate through explicit JSON protocol types and standard JSON success/error envelopes instead of ad hoc strings.
+- **Unit and integration tests:** small tests cover protocol serialization, ref parsing, argument validation, approvals, config/env merging, policy checks, batch parsing, skills, daemon responses, and CLI JSON contracts.
+- **Real gated E2E tests:** the most important guardrail is that core behavior is tested against a real macOS computer, not mocks. With `COMPUTER_USE_E2E=1`, tests build the helper, run the actual CLI, call real macOS APIs, open real local apps, inspect real Accessibility trees, type into TextEdit, and capture screenshots when Screen Recording is granted.
+- **No fake success:** if macOS permissions are missing, E2E tests skip with a clear reason instead of pretending the integration worked.
+- **Safe E2E behavior:** tests avoid network and destructive actions, skip unsafe mutation if an app was already running, and close apps they started.
+
+So the methodology was: vibe-code the implementation, but require repeatable evidence at multiple levels—unit tests, CLI contract tests, direct helper compilation, metrics, and real-computer E2E tests—before considering the work done.
+
 ## Status
 
 Current implementation:
