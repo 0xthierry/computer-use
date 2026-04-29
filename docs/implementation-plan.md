@@ -1,69 +1,233 @@
-# computer-use implementation plan
+# computer-use implementation status and roadmap
 
-This plan follows the user decisions: Cargo distribution, Rust CLI plus Swift macOS helper, macOS 15+, dev/unsigned first, full product direction, and **no MCP**.
+This document reflects the current state after the first real helper-backed implementation. Project decisions remain: Cargo distribution, Rust CLI plus Rust daemon/session manager, Swift native macOS helper, macOS 15+, dev/unsigned first, and **no MCP**.
 
-## Phase 1 — command/config scaffold
+## Current status summary
 
-- Create Cargo workspace.
-- Publishable CLI package name: `computer-use`.
-- Shared core crate for config, output envelopes, policy enums, helper protocol types, and doctor checks.
-- Define full command schema matching the desired agent-browser-like UX.
-- Return explicit `not_implemented` errors for helper-backed commands until the daemon/helper path exists.
-- Add Swift helper package with macOS 15 target and permission-status probe.
-- Add repeatable validation (`cargo test`, `swift build` when SwiftPM is healthy, and `scripts/build-helper-swiftc.sh` for direct helper-source validation).
+Implemented:
 
-## Phase 2 — local Swift helper prototype
+- Cargo workspace with `computer-use` binary crate and `computer-use-core` shared crate.
+- Refactored CLI modules for schema, argument parsing, dispatch, handlers, output, batch, install, skills, and daemon client/server code.
+- On-demand Rust daemon using a local Unix-domain-socket JSON protocol.
+- Swift helper JSON protocol over stdin/stdout.
+- Helper-backed app discovery/open/activate, permission status/request, snapshots, screenshots, actions, element queries, raw mouse, keyboard/text input, approvals, sessions, batch mode, install, and bundled skills.
+- Real macOS APIs for gated E2E behavior.
+- Repeatable quality gate passing locally.
 
-- Package helper as an LSUIElement `.app` with stable bundle identifier.
-- Implement helper commands:
-  - list running apps via `NSWorkspace.shared.runningApplications`;
-  - resolve/launch/activate app by name or bundle ID;
-  - check/request Accessibility and Screen Recording permissions;
-  - print a bounded Accessibility tree for the frontmost app.
-- Keep helper unsigned/ad-hoc signed for development.
+Not implemented by design/current scope:
 
-## Phase 3 — Rust daemon and IPC
+- MCP of any kind.
+- Optional `stream` and `dashboard` features.
+- Release signing/notarization.
+- Rich screenshot annotation overlays.
+- Full semantic policy/audit engine for destructive/external UI content.
 
-- Add a daemon process and Unix-domain-socket JSON protocol.
-- CLI starts daemon on demand.
-- Daemon starts/monitors helper.
-- Implement sessions, default socket paths, idle timeout, config layering, and stale socket cleanup.
-- Keep the helper protocol separate from any external agent protocol; no MCP.
+## Completed phases
 
-## Phase 4 — snapshots, refs, screenshots
+### Phase 1 — command/config scaffold: done
 
-- Build Accessibility tree traversal with limits, visibility filtering, and interactive filtering.
-- Assign `@eN` refs per snapshot.
-- Capture screenshots with ScreenCaptureKit.
-- Store screenshot metadata and coordinate spaces.
-- Implement annotated screenshots using the same refs.
-- Expire refs after timeout and after mutating actions.
+Delivered:
 
-## Phase 5 — actions
+- Workspace and crates.
+- Full command schema.
+- Core config, output envelopes, policy enums, protocol types, and doctor types.
+- JSON error envelopes for runtime errors.
+- Config defaults, JSON overlays, and env vars.
+- Quality gate scripts and metrics.
 
-- Implement `click`, `focus`, `fill`, `set-value`, `type`, `press`, `scroll`, `drag`, `action`, and raw mouse commands.
-- Prefer AX actions/value mutation where supported.
-- Fall back to CGEvent input with explicit coordinate conversion.
-- Return action method metadata and invalidated snapshot IDs.
+### Phase 2 — Swift helper prototype: done
 
-## Phase 6 — approvals and safety policy
+Delivered helper commands and APIs:
 
-- Implement session and persistent app approvals.
-- Enforce allowed/denied app config.
-- Add confirmation gates for `external_send`, `purchase`, `destructive`, `credential`, and `system_settings` action categories.
-- Add audit log with no secret capture.
-- Add content-boundary output mode for app-visible text.
+- status/permissions using `AXIsProcessTrusted`, `AXIsProcessTrustedWithOptions`, `CGPreflightScreenCaptureAccess`, and `CGRequestScreenCaptureAccess`;
+- list apps via `NSWorkspace.shared.runningApplications`;
+- open/activate apps by name or bundle identifier;
+- bounded AX tree traversal;
+- helper JSON request dispatch.
 
-## Phase 7 — install, packaging, signing
+SwiftPM is still blocked by the host CLT issue. Direct `swiftc` validation is the supported path for now.
 
-- Implement `computer-use install` for helper bundle placement.
-- Add dev ad-hoc signing flow.
-- Add `doctor` checks for helper signature, bundle ID, permissions, daemon, app enumeration, screenshot test, and writable paths.
-- Later add Developer ID signing and notarization.
+### Phase 3 — Rust daemon and IPC: done
 
-## Phase 8 — full UX features
+Delivered:
 
-- Implement JSON `batch` mode and string command batch mode.
-- Add `session` management commands.
-- Add bundled app instruction/skill files and `skills list|get`.
-- Add optional dashboard/streaming after core control is reliable.
+- local Unix-domain-socket daemon protocol;
+- CLI on-demand daemon start;
+- stale socket handling;
+- session map;
+- current target app state;
+- helper executable discovery;
+- helper process invocation per daemon request;
+- idle daemon shutdown.
+
+### Phase 4 — snapshots, refs, screenshots: done for MVP
+
+Delivered:
+
+- snapshot output with app metadata, window metadata, tree text, refs map, and screenshot metadata when capture succeeds;
+- `@eN` external refs and normalized `eN` daemon refs;
+- ref expiry via config (`refExpiryMs` / `COMPUTER_USE_REF_EXPIRY_MS`);
+- ref invalidation after mutating actions;
+- ScreenCaptureKit screenshot capture using `SCScreenshotManager.captureImage(in:)` when Screen Recording is granted;
+- absolute screenshot paths for user-provided screenshot outputs.
+
+Remaining:
+
+- annotated screenshot overlays;
+- more complete coordinate-space metadata for multi-display/Retina edge cases;
+- smarter refetch/fingerprinting for elements after UI changes.
+
+### Phase 5 — actions: done for MVP
+
+Delivered:
+
+- `click`, `dblclick`, `rightclick`;
+- `focus`;
+- `fill`/`set-value`;
+- `type` and `keyboard type`;
+- `press`, `keydown`, `keyup`;
+- `scroll`, `scrollintoview`;
+- `drag`;
+- secondary `action` and `actions`;
+- `get text|value|attr|box`;
+- `is enabled|focused|visible`;
+- raw `mouse move|down|up|click|wheel`.
+
+Implementation priority:
+
+1. AX action/value mutation where supported.
+2. Ref center/coordinate fallback.
+3. CGEvent input.
+4. Pasteboard + Command+V text fallback when direct Unicode CGEvents are unreliable for TextEdit-style rich text controls. The previous string clipboard is restored immediately.
+
+### Phase 6 — approvals and safety policy: partially done
+
+Delivered:
+
+- session approvals;
+- persistent approvals under `~/.computer-use/approvals.json`;
+- `approvals list|add|remove|clear`;
+- `--session-approval` and `--persist` validation, defaulting to session approval;
+- config-enforced `allowedApps` and `deniedApps`;
+- policy categories in config/model:
+  - `external_send`,
+  - `purchase`,
+  - `destructive`,
+  - `credential`,
+  - `system_settings`.
+
+Remaining:
+
+- richer semantic detection of destructive/external app actions;
+- audit log with no secret capture;
+- interactive/non-interactive confirmation UX for policy categories.
+
+### Phase 7 — install, packaging, signing: partially done
+
+Delivered:
+
+- `computer-use install --json` builds the helper with `scripts/build-helper-swiftc.sh` and copies it into a dev helper `.app` layout;
+- helper path and helper binary env configuration;
+- `doctor` checks helper availability, permissions, daemon socket state, app enumeration, macOS version, and writable screenshot dir.
+
+Remaining:
+
+- ad-hoc signing flow;
+- release signing/notarization;
+- stronger helper signature/bundle checks;
+- packaging for Homebrew/npm/Cargo release workflows.
+
+### Phase 8 — UX features: mostly done, optional features pending
+
+Delivered:
+
+- string batch mode;
+- JSON stdin batch mode;
+- `--bail` behavior;
+- session management commands;
+- bundled skills/instructions:
+  - `core`,
+  - `textedit`,
+  - `calculator`.
+
+Remaining:
+
+- optional screenshot/control streaming;
+- optional local dashboard.
+
+## Current command status
+
+Implemented helper-backed commands:
+
+```text
+apps
+open
+activate
+snapshot
+screenshot
+click / dblclick / rightclick
+focus
+fill / set-value
+type / keyboard type
+press / keydown / keyup
+scroll / scrollintoview
+drag
+action / actions
+get text / get value / get attr / get box
+is enabled / is focused / is visible
+mouse move / mouse down / mouse up / mouse click / mouse wheel
+permissions status / permissions request / permissions open
+approvals list / approvals add / approvals remove / approvals clear
+session list / session current / session close
+install
+batch
+skills list / skills get
+config path / config show
+doctor
+```
+
+Explicit optional future commands:
+
+```text
+stream *      -> not_implemented
+dashboard *   -> not_implemented
+```
+
+## E2E and validation status
+
+Default validation:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+scripts/build-helper-swiftc.sh
+python3 scripts/metrics.py
+scripts/quality.sh
+```
+
+Gated real E2E validation:
+
+```bash
+COMPUTER_USE_E2E=1 scripts/e2e.sh
+```
+
+Current E2E behavior:
+
+- uses real helper and macOS APIs;
+- skips permission-gated paths with a clear message when permissions are missing;
+- opens TextEdit only for safe local workflows;
+- closes apps started by tests;
+- skips mutating TextEdit flow if TextEdit was already running to avoid touching user documents;
+- does not require network;
+- does not perform destructive/external actions.
+
+## Next recommended work
+
+1. Add screenshot annotation overlays using refs from the latest snapshot.
+2. Add stronger coordinate-space metadata for screenshots, windows, and displays.
+3. Add refetch/fingerprinting for stale element recovery.
+4. Expand policy enforcement beyond app allow/deny and approval storage.
+5. Add ad-hoc signing and then Developer ID signing/notarization.
+6. Add richer app-specific skills/instructions.
+7. Implement optional stream/dashboard only after core control remains stable.

@@ -1,53 +1,104 @@
 # computer-use
 
-`computer-use` is a macOS 15+ desktop automation CLI built with a Rust CLI/daemon and a native Swift helper. It uses real macOS APIs for app discovery, Accessibility snapshots/actions, screenshots, keyboard/mouse input, sessions, refs, approvals, and JSON output.
+`computer-use` is a macOS 15+ desktop automation CLI. It is built as a Rust command-line app with an on-demand Rust daemon/session manager and a native Swift helper that calls macOS APIs directly.
 
-This project intentionally does **not** implement MCP.
+> **Warning**
+> This project is experimental. It can control local desktop apps, type text, click UI elements, and take screenshots when macOS permissions are granted. Use it at your own risk, test it only on safe local workflows, and do not point it at sensitive, destructive, financial, credential, or externally visible actions unless you fully understand what it will do.
 
-## Current architecture
+The project intentionally does **not** implement MCP: no MCP mode, server, transport, tests, or docs are part of the product surface.
+
+## Status
+
+Current implementation:
+
+- Rust CLI command schema and JSON output envelopes.
+- On-demand Unix-domain-socket Rust daemon.
+- Daemon-owned sessions, current target app, ref cache/expiry, screenshot paths, and app approvals.
+- Swift helper commands using real macOS APIs:
+  - `NSWorkspace` for running app discovery, open, and activation;
+  - `AXUIElement` for snapshots, refs, focus, value setting, actions, and element state;
+  - `ScreenCaptureKit` for screenshots when Screen Recording is granted;
+  - `CGEvent` plus safe pasteboard fallback for mouse/keyboard/text input.
+- Gated real E2E tests for helper status, apps, TextEdit open/snapshot/type, and screenshots.
+- Quality gate passing locally.
+
+Known limits:
+
+- macOS only; target minimum is macOS 15.
+- Development/unsigned helper only. Notarized release packaging is future work.
+- SwiftPM is blocked on this host by a Command Line Tools `PackageDescription` mismatch. Use `scripts/build-helper-swiftc.sh` for helper validation until the host toolchain is fixed. See `docs/swiftpm-blocker.md`.
+- `stream` and `dashboard` are intentionally clean `not_implemented` optional future features.
+
+## Architecture
 
 ```text
 computer-use Rust CLI
   -> Rust Unix-domain-socket daemon/session manager
-    -> Swift native helper
-      -> NSWorkspace + AXUIElement + ScreenCaptureKit + CGEvent
+    -> Swift native helper process over JSON stdin/stdout
+      -> NSWorkspace + AXUIElement + ScreenCaptureKit + CGEvent/AppKit
 ```
 
-SwiftPM is currently blocked on this host by a Command Line Tools manifest issue, so helper validation uses direct `swiftc`:
+The CLI starts the daemon on demand. The daemon listens on a local Unix-domain socket, stores session state, and invokes the Swift helper for platform operations. The helper is not a mock and does not perform network operations.
 
-```bash
-scripts/build-helper-swiftc.sh
-```
-
-## Build and validate
+## Install/build for development
 
 ```bash
 cargo build --workspace
 scripts/build-helper-swiftc.sh
-cargo test --workspace
-scripts/quality.sh
 ```
 
-Gated real macOS E2E tests require explicit opt-in and local permissions:
+Install a development helper app bundle to the configured helper path:
 
 ```bash
-COMPUTER_USE_E2E=1 scripts/e2e.sh
+computer-use install --json
+```
+
+By default the helper bundle path is:
+
+```text
+~/Library/Application Support/computer-use/Computer Use Helper.app
+```
+
+You can also run against the direct helper binary built under `target/helper/ComputerUseHelper`; the CLI discovers it automatically when run from the repository, or you can set:
+
+```bash
+export COMPUTER_USE_HELPER_BIN="$PWD/target/helper/ComputerUseHelper"
 ```
 
 ## Permissions
 
-The helper needs macOS permissions for real app control:
+The helper needs macOS Accessibility permission for UI traversal/actions and Screen Recording permission for screenshots.
+
+Check status:
 
 ```bash
 computer-use permissions status --json
+```
+
+Open Settings panes:
+
+```bash
 computer-use permissions open accessibility
 computer-use permissions open screen-recording
 ```
 
-You can also trigger the Screen Recording prompt directly:
+Trigger permission requests:
+
+```bash
+computer-use permissions request accessibility --json
+computer-use permissions request screen-recording --json
+```
+
+Direct helper screen-capture prompt:
 
 ```bash
 target/helper/ComputerUseHelper request-screen-capture
+```
+
+After changing permissions, restart the daemon if needed:
+
+```bash
+pkill -f 'computer-use __daemon' || true
 ```
 
 ## Basic usage
@@ -57,28 +108,145 @@ computer-use apps --json
 computer-use open TextEdit --json
 computer-use snapshot --app TextEdit -i --json
 computer-use click @e1 --json
+computer-use focus @e2 --json
 computer-use keyboard type "hello" --json
 computer-use screenshot target/shot.png --json
 computer-use doctor --json
 ```
 
-Refs such as `@e1` come from the latest `snapshot`. Mutating actions invalidate refs, so run a fresh snapshot before the next action.
+Refs such as `@e1` come from the latest `snapshot`. Refs are normalized internally as `e1`. Mutating actions invalidate the cached snapshot, so take a fresh snapshot before the next ref-targeted action.
 
-## Safety
+## Commands
 
-- macOS only; no network required.
-- Prefer Accessibility refs over raw coordinates.
-- Tests avoid destructive/external actions.
-- E2E tests close apps they started and avoid closing apps that were already running.
-- App approvals and allowed/denied app policy are managed by the daemon.
+Implemented command groups:
+
+- App/session setup: `apps`, `open`, `activate`, `session list|current|close`.
+- Observation: `snapshot`, `screenshot`, `doctor`, `permissions status`.
+- Element actions: `click`, `dblclick`, `rightclick`, `focus`, `fill`, `set-value`, `type`, `keyboard type`, `press`, `keydown`, `keyup`, `scroll`, `scrollintoview`, `drag`, `action`, `actions`.
+- Element queries: `get text|value|attr|box`, `is enabled|focused|visible`.
+- Raw mouse: `mouse move|down|up|click|wheel`.
+- Safety/config: `approvals list|add|remove|clear`, `config path|show`.
+- Automation helpers: `batch`, `install`, `skills list|get`.
+
+Optional future features that currently return explicit `not_implemented` JSON errors:
+
+- `stream *`
+- `dashboard *`
+
+## Batch mode
+
+String commands:
+
+```bash
+computer-use batch \
+  "open TextEdit" \
+  "snapshot --app TextEdit -i" \
+  "keyboard type 'hello'" \
+  --json
+```
+
+JSON stdin:
+
+```bash
+printf '%s\n' '[["config","path"], ["skills","list"]]' | \
+  computer-use batch --json-stdin --json
+```
+
+Use `--bail` to stop after the first failing command.
+
+## Approvals and app policy
+
+Session approval is the default:
+
+```bash
+computer-use approvals add com.apple.TextEdit --json
+computer-use approvals add com.apple.TextEdit --session-approval --json
+computer-use approvals add com.apple.TextEdit --persist --json
+computer-use approvals list --json
+computer-use approvals remove com.apple.TextEdit --json
+computer-use approvals clear --json
+```
+
+Persistent approvals are stored under:
+
+```text
+~/.computer-use/approvals.json
+```
+
+Allowed/denied app policy can be configured with config/env, for example:
+
+```bash
+COMPUTER_USE_ALLOWED_APPS=com.apple.TextEdit,com.apple.calculator computer-use apps --json
+COMPUTER_USE_DENIED_APPS=com.apple.mail computer-use open Mail --json
+```
 
 ## Skills
 
-Bundled usage instructions are available through:
+Bundled app-use guidance:
 
 ```bash
 computer-use skills list --json
 computer-use skills get core --json
 computer-use skills get textedit --json
 computer-use skills get calculator --json
+```
+
+## Validation
+
+Default checks:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+scripts/build-helper-swiftc.sh
+python3 scripts/metrics.py
+scripts/quality.sh
+```
+
+Gated real E2E checks:
+
+```bash
+COMPUTER_USE_E2E=1 scripts/e2e.sh
+```
+
+The E2E tests use real macOS APIs and default local apps. They avoid network/destructive actions, close apps they started, and skip unsafe mutation if the app was already running before the test.
+
+## Configuration
+
+Default config path:
+
+```bash
+computer-use config path --json
+computer-use config show --json
+```
+
+Useful environment variables include:
+
+- `COMPUTER_USE_SESSION`
+- `COMPUTER_USE_SCREENSHOT_DIR`
+- `COMPUTER_USE_ALLOWED_APPS`
+- `COMPUTER_USE_DENIED_APPS`
+- `COMPUTER_USE_HELPER_PATH`
+- `COMPUTER_USE_HELPER_BIN`
+- `COMPUTER_USE_DAEMON_SOCKET`
+- `COMPUTER_USE_REF_EXPIRY_MS`
+
+## Repository layout
+
+```text
+Cargo.toml
+crates/
+  computer-use-cli/      # binary crate: computer-use
+  computer-use-core/     # config, output, protocol, policy, doctor types
+helper/
+  ComputerUseHelper/     # Swift native helper source and app metadata
+scripts/
+  build-helper-swiftc.sh # direct helper build while SwiftPM is blocked
+  quality.sh             # full local quality gate
+docs/
+  architecture.md
+  implementation-plan.md
+  quality.md
+  swiftpm-blocker.md
 ```

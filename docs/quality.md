@@ -41,7 +41,7 @@ Generated logs and JSON reports are written under `target/quality/latest/`, whic
 - `scripts/build-helper-swiftc.sh`
 - `python3 scripts/metrics.py --json`
 
-SwiftPM is currently blocked by the local Command Line Tools manifest issue documented in `ai_docs/debug/2026-04-29-swift-package-macos-v15.md`, so helper validation intentionally uses direct `swiftc` via `scripts/build-helper-swiftc.sh`.
+SwiftPM is currently blocked by the local Command Line Tools manifest issue documented in `docs/swiftpm-blocker.md`, so helper validation intentionally uses direct `swiftc` via `scripts/build-helper-swiftc.sh`.
 
 ## Advisory checks
 
@@ -139,6 +139,8 @@ After changing code:
 - Keep helper platform calls behind narrow Swift interfaces so Accessibility, ScreenCaptureKit, and CGEvent behavior can be smoke-tested independently.
 - For complex files, reduce branching first, then add workflow-level tests for user-visible behavior.
 
-## Current expected red areas
+## Current status
 
-The initial scaffold intentionally defines a broad CLI schema before daemon/helper behavior exists. The metrics gate may therefore flag large command-schema files. Treat those as refactoring targets, not as reasons to weaken the gate.
+The quality gate is expected to pass on the current implementation. The former large-file/complexity hotspots were refactored into focused Rust modules and smaller Swift helper modules.
+
+Current advisory hotspots are mostly Swift force-cast/force-unwrap markers around CoreFoundation/Accessibility APIs. They are tracked as warnings, not hard failures. Prefer reducing those over time by adding narrower CoreFoundation type-checking helpers and tests.

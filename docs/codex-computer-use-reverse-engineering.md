@@ -22,6 +22,10 @@ Codex Electron app
           -> macOS Accessibility API + ScreenCaptureKit + CGEvent/AppKit
 ```
 
+## Current project implementation note
+
+The local `computer-use` project now implements the recommended Rust CLI + Rust daemon + Swift helper direction described in these notes. It remains CLI/daemon-only and intentionally does not implement MCP. Current implementation details are maintained in `docs/architecture.md`, `docs/implementation-plan.md`, and `README.md`; this document remains a reverse-engineering/reference note for product and API patterns observed in Codex.
+
 The key product pattern is:
 
 1. Discover apps.

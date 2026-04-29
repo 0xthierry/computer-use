@@ -2,54 +2,209 @@
 
 `computer-use` is a Cargo-distributed macOS automation CLI. It intentionally does **not** expose or implement MCP.
 
-## Target stack
+## Current stack
 
 ```text
 computer-use Rust CLI
-  -> Rust daemon/session manager (planned)
-    -> Swift LSUIElement helper app
-      -> macOS Accessibility + ScreenCaptureKit + CGEvent/AppKit
+  -> Rust Unix-domain-socket daemon/session manager
+    -> Swift native helper process over JSON stdin/stdout
+      -> NSWorkspace + AXUIElement + ScreenCaptureKit + CGEvent/AppKit
 ```
+
+The CLI is the public interface. The daemon is an implementation detail that is started on demand and exits after an idle timeout. The Swift helper owns all direct macOS API calls. The daemon owns state that should survive across individual CLI invocations.
 
 ## Workspace layout
 
 ```text
 Cargo.toml
 crates/
-  computer-use-cli/      # published package `computer-use`, binary `computer-use`
+  computer-use-cli/      # package `computer-use`, binary `computer-use`
   computer-use-core/     # shared config, protocol, policy, output, doctor types
 helper/
-  ComputerUseHelper/     # Swift package now; LSUIElement .app bundling next
+  ComputerUseHelper/     # Swift helper source and helper app Info.plist
+scripts/
+  build-helper-swiftc.sh # direct swiftc helper build, used while SwiftPM is blocked
+  quality.sh             # full local quality gate
+docs/
+  architecture.md
+  implementation-plan.md
+  quality.md
+  swiftpm-blocker.md
 ```
 
-## Core principles
+## Process model
 
-- macOS 15+ only.
-- Unsigned/dev-only helper first; code signing/notarization comes later.
-- Fresh `snapshot` before mutating actions.
-- Prefer accessibility refs (`@eN`) and AX actions over raw coordinates.
-- Keep approvals and destructive/external-action policy in the command model from day one.
-- Use JSON responses consistently for agent callers.
-- No MCP compatibility mode, server, or transport.
+```text
+computer-use <command>
+  -> parse config/env/global args
+  -> connect to daemon socket or start `computer-use __daemon`
+  -> send daemon JSON request over Unix domain socket
+  -> daemon validates session/ref/policy state
+  -> daemon invokes Swift helper with one JSON request on stdin
+  -> helper performs macOS API operation and returns JSON
+  -> daemon updates sessions/refs/screenshots/approvals
+  -> CLI prints standard human or JSON output
+```
 
-## Current scaffold
+The helper currently runs as a short-lived process per daemon request. This keeps the development implementation simple and gives TCC a stable helper binary/app identity. A persistent helper service or XPC transport can be introduced later without changing the public CLI.
 
-The Rust CLI currently defines the intended public command schema and returns a clear `not_implemented` error for commands that require the daemon/helper execution path. Implemented commands are:
+## Rust CLI modules
 
-- `computer-use doctor [--json]`
-- `computer-use config path|show [--json]`
-- `computer-use permissions open accessibility|screen-recording`
+```text
+crates/computer-use-cli/src/
+  main.rs                 # small entrypoint
+  cli.rs                  # module exports
+  cli/schema.rs           # clap command schema
+  cli/args.rs             # typed argument validation/parsing
+  cli/dispatch.rs         # command -> daemon request mapping
+  cli/handlers.rs         # top-level command handlers
+  cli/output.rs           # standard JSON/human output
+  cli/batch.rs            # string and JSON-stdin batch mode
+  cli/install.rs          # dev helper install
+  cli/skills.rs           # bundled skill/instruction lookup
+  cli/daemon/
+    client.rs             # on-demand daemon connection/start
+    server.rs             # Unix socket server loop
+    state.rs              # sessions/current app/snapshot cache
+    actions.rs            # ref resolution and action dispatch
+    approvals.rs          # session and persistent approvals
+    helper.rs             # helper process invocation
+    util.rs               # daemon error helpers
+```
 
-The Swift helper currently exists as a SwiftPM executable target and can also be compiled directly with `scripts/build-helper-swiftc.sh` to report/request macOS permission status. It is not yet packaged as an `.app`, and the Rust CLI does not launch it yet. On the current host, SwiftPM itself is blocked by a Command Line Tools `PackageDescription` mismatch; direct `swiftc` compilation verifies the helper source.
+## Core crate modules
 
-## Next implementation boundary
+```text
+crates/computer-use-core/src/
+  config.rs               # config defaults, overlays, env vars, helper paths
+  doctor.rs               # runtime/environment checks
+  output.rs               # StandardResponse and error envelopes
+  policy.rs               # policy enums and shared input enums
+  protocol/
+    daemon.rs             # CLI/daemon JSON protocol types
+    helper.rs             # daemon/helper JSON protocol types
+    models.rs             # apps, windows, refs, snapshots, screenshots
+    actions.rs            # shared action/query enums
+```
 
-The next useful boundary is a local helper protocol over stdio or Unix domain socket:
+## Swift helper modules
+
+```text
+helper/ComputerUseHelper/Sources/ComputerUseHelper/
+  main.swift              # direct CLI and JSON stdin entrypoint
+  Dispatch.swift          # helper request dispatch
+  Models.swift            # response/domain models
+  RequestModels.swift     # request decoding
+  Apps.swift              # NSWorkspace app list/open/activate
+  Permissions.swift       # Accessibility and Screen Recording probes/requests
+  Snapshot.swift          # bounded AX tree traversal and ref assignment
+  Accessibility.swift     # AX app/window/element lookup
+  AXBasic.swift           # AX scalar/array/action helpers
+  AXGeometry.swift        # AX frame/point/size helpers
+  Screenshot.swift        # ScreenCaptureKit screenshots
+  ElementActions.swift    # AX click/focus/value/scroll/action
+  InputActions.swift      # type/press/drag high-level actions
+  MouseActions.swift      # raw mouse and scroll-wheel helpers
+  CGPost.swift            # low-level CGEvent posting
+  Keyboard.swift          # key-combo parsing and virtual key codes
+  QueryActions.swift      # get/is helpers
+```
+
+## State ownership
+
+Daemon-owned state:
+
+- sessions;
+- current target app per session;
+- latest snapshot id and ref map per session;
+- ref expiry;
+- screenshot output paths;
+- session approvals;
+- persistent approvals under `~/.computer-use/approvals.json`;
+- allowed/denied app policy enforcement.
+
+Helper-owned behavior:
+
+- app discovery/open/activation via `NSWorkspace`;
+- permission status/request via Accessibility/CoreGraphics APIs;
+- AX traversal and element location;
+- AX actions and value mutation;
+- ScreenCaptureKit screenshot capture;
+- CGEvent mouse/keyboard fallback;
+- pasteboard-based text fallback when AX/CGEvent typing is not reliable.
+
+## Public output contract
+
+All command JSON output uses the standard envelope:
 
 ```json
-{"method":"list_apps"}
-{"method":"snapshot","params":{"app":"com.apple.TextEdit","interactive":true}}
-{"method":"click","params":{"target":"@e1","button":"left","count":1}}
+{
+  "success": true,
+  "data": {},
+  "duration_ms": 12
+}
 ```
 
-The daemon should own session state, ref expiry, approvals, and screenshot paths. The helper should own all direct macOS API calls.
+Runtime failures use a JSON error envelope on stderr when `--json` is set:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "stale_ref",
+    "message": "ref is missing or expired; run `computer-use snapshot` again"
+  },
+  "duration_ms": 3
+}
+```
+
+## Snapshot/ref model
+
+`snapshot` returns:
+
+- app metadata;
+- window metadata when available;
+- screenshot metadata when capture succeeds;
+- a text tree;
+- a map of refs keyed as `eN`.
+
+External commands use refs as `@eN`; daemon internals normalize to `eN`. Refs expire after `ref_expiry_ms` and are invalidated by mutating actions. Mutating action responses include `invalidatedSnapshot` when a cached snapshot was invalidated.
+
+## Safety model
+
+Current safety behavior:
+
+- macOS 15+ only;
+- no network dependency;
+- no MCP transport or server;
+- prefer refs and AX actions/value mutation over raw coordinates;
+- allowed/denied app config enforced by daemon;
+- session and persistent app approvals;
+- standard policy categories present in the command/config model:
+  - `external_send`,
+  - `purchase`,
+  - `destructive`,
+  - `credential`,
+  - `system_settings`.
+
+The CLI cannot infer every destructive/external action from arbitrary UI content yet. Future work should add richer app-specific policy gates and audit logging.
+
+## Doctor checks
+
+`computer-use doctor --json` currently checks:
+
+- macOS version;
+- screenshot directory writability;
+- helper executable availability;
+- Accessibility permission status;
+- Screen Recording permission status;
+- daemon socket state and stale socket detection;
+- helper app enumeration smoke.
+
+## Current limitations
+
+- Helper is development/unsigned; release signing and notarization are future work.
+- Helper packaging is a simple dev app bundle copied by `computer-use install`.
+- SwiftPM validation is blocked on this host; use `scripts/build-helper-swiftc.sh` until the host CLT issue is fixed.
+- `stream` and `dashboard` are optional future features and intentionally return clean `not_implemented` errors.
+- Screenshot annotation flag is accepted and routed, but image annotation overlays are not yet implemented.
