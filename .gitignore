@@ -1,0 +1,8 @@
+/target/
+**/.build/
+.DS_Store
+*.log
+
+# Local runtime state
+.computer-use/
+computer-shots/

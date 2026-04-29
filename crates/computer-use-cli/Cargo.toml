@@ -1,0 +1,23 @@
+[package]
+name = "computer-use"
+version = "0.1.0"
+description = "A macOS computer-use CLI with Rust control plane and Swift native helper."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "computer-use"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+computer-use-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+assert_cmd = "2.0.17"
+predicates = "3.1.3"
