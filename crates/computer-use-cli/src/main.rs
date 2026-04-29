@@ -266,8 +266,8 @@ enum ApprovalsCommand {
     List,
     Add {
         bundle_id: String,
-        #[arg(long)]
-        session: bool,
+        #[arg(long = "session-approval")]
+        approval_session: bool,
         #[arg(long)]
         persist: bool,
     },

@@ -144,3 +144,14 @@ pub enum HelperResponse {
         method: String,
     },
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ref_id_normalizes_optional_at_prefix() {
+        assert_eq!(RefId::new("@e12"), RefId("e12".to_string()));
+        assert_eq!(RefId::new("e12"), RefId("e12".to_string()));
+    }
+}

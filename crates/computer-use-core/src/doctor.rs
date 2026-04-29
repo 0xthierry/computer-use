@@ -203,4 +203,41 @@ mod tests {
         assert_eq!(major_version("26.4.1"), Some(26));
         assert_eq!(major_version(""), None);
     }
+
+    #[test]
+    fn worst_status_uses_failure_warning_not_checked_ok_precedence() {
+        let ok = DoctorCheck::ok("ok", "ok");
+        let not_checked = DoctorCheck::not_checked("not_checked", "not checked", "recover");
+        let warning = DoctorCheck::warning("warning", "warning", "recover");
+        let failed = DoctorCheck::failed("failed", "failed", "recover");
+
+        assert_eq!(
+            DoctorReport {
+                checks: vec![ok.clone()]
+            }
+            .worst_status(),
+            DoctorStatus::Ok
+        );
+        assert_eq!(
+            DoctorReport {
+                checks: vec![ok.clone(), not_checked.clone()]
+            }
+            .worst_status(),
+            DoctorStatus::NotChecked
+        );
+        assert_eq!(
+            DoctorReport {
+                checks: vec![ok.clone(), not_checked, warning.clone()]
+            }
+            .worst_status(),
+            DoctorStatus::Warning
+        );
+        assert_eq!(
+            DoctorReport {
+                checks: vec![ok, warning, failed]
+            }
+            .worst_status(),
+            DoctorStatus::Failed
+        );
+    }
 }

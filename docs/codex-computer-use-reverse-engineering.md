@@ -862,7 +862,7 @@ Recommended for our CLI:
 
 ```bash
 computer-use approvals list
-computer-use approvals add com.apple.TextEdit --session
+computer-use approvals add com.apple.TextEdit --session-approval
 computer-use approvals add com.apple.TextEdit --persist
 computer-use approvals remove com.apple.TextEdit
 computer-use approvals clear
@@ -1009,7 +1009,7 @@ Approvals:
 
 ```bash
 computer-use approvals list
-computer-use approvals add <bundle-id> --session
+computer-use approvals add <bundle-id> --session-approval
 computer-use approvals add <bundle-id> --persist
 computer-use approvals remove <bundle-id>
 computer-use approvals clear

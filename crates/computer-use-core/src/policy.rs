@@ -43,3 +43,15 @@ pub enum ScrollDirection {
     Left,
     Right,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mouse_button_as_str_matches_cli_values() {
+        assert_eq!(MouseButton::Left.as_str(), "left");
+        assert_eq!(MouseButton::Right.as_str(), "right");
+        assert_eq!(MouseButton::Middle.as_str(), "middle");
+    }
+}
