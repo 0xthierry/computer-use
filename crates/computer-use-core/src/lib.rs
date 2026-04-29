@@ -11,6 +11,6 @@ pub use policy::{ActionCategory, ApprovalScope, MouseButton, ScrollDirection};
 pub use protocol::{
     ActionResult, AppInfo, ClickRequest, DaemonRequest, DragRequest, ElementInfo, ElementLocator,
     Frame, GetAttr, HelperRequest, HelperResponse, IsState, KeyPhase, MouseAction,
-    PermissionStatus, Point, RefId, RpcRequest, RpcResponse, ScreenshotInfo, ScreenshotRequest,
-    ScrollRequest, Snapshot, SnapshotRequest, TargetSpec, WindowInfo,
+    PermissionStatus, Point, RefId, RpcRequest, RpcResponse, ScreenshotAnnotation, ScreenshotInfo,
+    ScreenshotRequest, ScrollRequest, Snapshot, SnapshotRequest, TargetSpec, WindowInfo,
 };

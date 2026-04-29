@@ -20,6 +20,7 @@ struct RequestParams: Decodable {
     let screenshotPath: String?
     let path: String?
     let annotate: Bool?
+    let annotations: [ScreenshotAnnotation]?
     let target: TargetSpec?
     let start: TargetSpec?
     let end: TargetSpec?
@@ -43,7 +44,7 @@ struct RequestParams: Decodable {
     init() {
         prompt = nil; permission = nil; app = nil; interactive = nil; compact = nil; depth = nil
         focused = nil; window = nil; urls = nil; contentBoundaries = nil; session = nil
-        screenshotPath = nil; path = nil; annotate = nil; target = nil; start = nil; end = nil
+        screenshotPath = nil; path = nil; annotate = nil; annotations = nil; target = nil; start = nil; end = nil
         button = nil; count = nil; value = nil; text = nil; key = nil; phase = nil
         direction = nil; amount = nil; durationMs = nil; steps = nil; actionName = nil
         mouseAction = nil; attr = nil; state = nil
@@ -65,6 +66,7 @@ struct RequestParams: Decodable {
         screenshotPath = try c.decodeIfPresent(String.self, forKey: .screenshotPath)
         path = try c.decodeIfPresent(String.self, forKey: .path)
         annotate = try c.decodeIfPresent(Bool.self, forKey: .annotate)
+        annotations = try c.decodeIfPresent([ScreenshotAnnotation].self, forKey: .annotations)
         target = try c.decodeIfPresent(TargetSpec.self, forKey: .target)
         start = try c.decodeIfPresent(TargetSpec.self, forKey: .start)
         end = try c.decodeIfPresent(TargetSpec.self, forKey: .end)
@@ -89,7 +91,7 @@ struct RequestParams: Decodable {
         case contentBoundaries = "content_boundaries"
         case session
         case screenshotPath = "screenshot_path"
-        case path, annotate, target, start, end, button, count, value, text, key, phase
+        case path, annotate, annotations, target, start, end, button, count, value, text, key, phase
         case direction, amount
         case durationMs = "duration_ms"
         case steps, action, attr, state

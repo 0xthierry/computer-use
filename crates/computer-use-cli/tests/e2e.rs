@@ -152,6 +152,55 @@ fn textedit_open_snapshot_focus_type_flow() {
 }
 
 #[test]
+fn root_window_ref_axraise_action_flow() {
+    if skip_if_not_e2e("root_window_ref_axraise_action_flow") || !accessibility_enabled() {
+        return;
+    }
+
+    let _calculator = AppUseGuard::new("Calculator", "com.apple.calculator");
+    let session = "root-window-axraise-e2e";
+    let _ = run_cli_json(&["--session", session, "open", "Calculator", "--json"]);
+    let snapshot = run_cli_json(&[
+        "--session",
+        session,
+        "snapshot",
+        "--app",
+        "Calculator",
+        "-i",
+        "--json",
+    ]);
+    let target_ref = find_ref_with_action(&snapshot, "AXRaise").unwrap_or_else(|| {
+        eprintln!("skipping root/window AXRaise flow: snapshot has no AXRaise ref");
+        String::new()
+    });
+    if target_ref.is_empty() {
+        return;
+    }
+
+    let actions = run_cli_json(&["--session", session, "actions", &target_ref, "--json"]);
+    assert!(
+        actions
+            .pointer("/data/actions")
+            .and_then(Value::as_array)
+            .is_some_and(|items| items.iter().any(|item| item == "AXRaise")),
+        "{target_ref} did not report AXRaise: {actions:#}"
+    );
+
+    let result = run_cli_json(&[
+        "--session",
+        session,
+        "action",
+        &target_ref,
+        "AXRaise",
+        "--json",
+    ]);
+    assert_eq!(
+        result.pointer("/data/action").and_then(Value::as_str),
+        Some("AXRaise")
+    );
+}
+
+#[test]
 fn screenshot_flow_when_screen_recording_is_granted() {
     if skip_if_not_e2e("screenshot_flow_when_screen_recording_is_granted")
         || !screen_recording_enabled()
@@ -181,6 +230,64 @@ fn screenshot_flow_when_screen_recording_is_granted() {
             .and_then(Value::as_u64)
             .unwrap_or(0)
             > 0
+    );
+}
+
+#[test]
+fn annotated_screenshot_uses_snapshot_refs_when_permissions_are_granted() {
+    if skip_if_not_e2e("annotated_screenshot_uses_snapshot_refs_when_permissions_are_granted")
+        || !accessibility_enabled()
+        || !screen_recording_enabled()
+    {
+        return;
+    }
+
+    let _calculator = AppUseGuard::new("Calculator", "com.apple.calculator");
+    let session = "annotated-screenshot-e2e";
+    let _ = run_cli_json(&["--session", session, "open", "Calculator", "--json"]);
+    let snapshot = run_cli_json(&[
+        "--session",
+        session,
+        "snapshot",
+        "--app",
+        "Calculator",
+        "-i",
+        "--json",
+    ]);
+    assert!(
+        snapshot
+            .pointer("/data/refs")
+            .and_then(Value::as_object)
+            .is_some_and(|refs| refs.values().any(|info| info.get("frame").is_some())),
+        "snapshot should include at least one framed ref for annotation: {snapshot:#}"
+    );
+
+    let json = run_cli_json(&[
+        "--session",
+        session,
+        "screenshot",
+        "target/e2e/screenshot-annotated.png",
+        "--annotate",
+        "--json",
+    ]);
+    let path = json
+        .pointer("/data/path")
+        .and_then(Value::as_str)
+        .expect("annotated screenshot path");
+    assert!(
+        std::path::Path::new(path).exists(),
+        "annotated screenshot file should exist: {path}"
+    );
+    assert_eq!(
+        json.pointer("/data/annotated").and_then(Value::as_bool),
+        Some(true)
+    );
+    assert!(
+        json.pointer("/data/annotationCount")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            > 0,
+        "annotated screenshot should report drawn annotations: {json:#}"
     );
 }
 
@@ -240,6 +347,19 @@ fn find_editable_ref(snapshot: &Value) -> Option<String> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             editable.then(|| format!("@{name}"))
+        })
+}
+
+fn find_ref_with_action(snapshot: &Value, action: &str) -> Option<String> {
+    snapshot
+        .pointer("/data/refs")
+        .and_then(Value::as_object)?
+        .iter()
+        .find_map(|(name, info)| {
+            info.get("actions")
+                .and_then(Value::as_array)
+                .is_some_and(|actions| actions.iter().any(|item| item == action))
+                .then(|| format!("@{name}"))
         })
 }
 

@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -63,10 +64,13 @@ func performAction(target: TargetSpec, action: String) throws -> ActionResult {
         throw ErrorBody(code: "stale_ref", message: "Could not resolve target element")
     }
     let result = AXUIElementPerformAction(element, action as CFString)
-    if result != .success {
-        throw ErrorBody(code: "helper_unavailable", message: "AX action failed: \(action)")
+    if result == .success {
+        return ActionResult(action: action, target: target.refId, method: "accessibility-action")
     }
-    return ActionResult(action: action, target: target.refId, method: "accessibility-action")
+    if action == kAXRaiseAction as String, raiseFallback(target: target, element: element) {
+        return ActionResult(action: action, target: target.refId, method: "application-activate")
+    }
+    throw ErrorBody(code: "helper_unavailable", message: "AX action failed: \(action)")
 }
 
 func availableActions(target: TargetSpec) throws -> [String] {
@@ -74,6 +78,17 @@ func availableActions(target: TargetSpec) throws -> [String] {
         throw ErrorBody(code: "stale_ref", message: "Could not resolve target element")
     }
     return actionNames(element)
+}
+
+private func raiseFallback(target: TargetSpec, element: AXUIElement) -> Bool {
+    guard let pid = target.locator?.pid,
+          let app = NSRunningApplication(processIdentifier: pid) else {
+        return false
+    }
+    let appElement = AXUIElementCreateApplication(pid)
+    _ = AXUIElementSetAttributeValue(appElement, kAXMainWindowAttribute as CFString, element)
+    _ = AXUIElementSetAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, element)
+    return app.activate(options: []) || app.isActive
 }
 
 private func performScrollAction(_ element: AXUIElement, direction: String, amount: Double) -> Bool {

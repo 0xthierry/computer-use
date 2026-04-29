@@ -19,7 +19,7 @@ Not implemented by design/current scope:
 - MCP of any kind.
 - Optional `stream` and `dashboard` features.
 - Release signing/notarization.
-- Rich screenshot annotation overlays.
+- Rich screenshot annotation overlays beyond the current basic ref/frame boxes and labels.
 - Full semantic policy/audit engine for destructive/external UI content.
 
 ## Completed phases
@@ -73,7 +73,7 @@ Delivered:
 
 Remaining:
 
-- annotated screenshot overlays;
+- richer screenshot annotation styling and placement beyond basic ref/frame boxes and labels;
 - more complete coordinate-space metadata for multi-display/Retina edge cases;
 - smarter refetch/fingerprinting for elements after UI changes.
 
@@ -224,8 +224,8 @@ Current E2E behavior:
 
 ## Next recommended work
 
-1. Add screenshot annotation overlays using refs from the latest snapshot.
-2. Add stronger coordinate-space metadata for screenshots, windows, and displays.
+1. Add stronger coordinate-space metadata for screenshots, windows, and displays.
+2. Improve screenshot annotation styling/placement beyond the current basic overlays.
 3. Add refetch/fingerprinting for stale element recovery.
 4. Expand policy enforcement beyond app allow/deny and approval storage.
 5. Add ad-hoc signing and then Developer ID signing/notarization.

@@ -10,7 +10,7 @@ func dispatch(_ request: HelperRequest) throws {
     case "open": success(AppData(app: try openApp(required(params.app, "app"))))
     case "activate": success(AppData(app: try activateApp(required(params.app, "app"))))
     case "snapshot": success(try snapshot(options: snapshotOptions(params)))
-    case "screenshot": success(try captureScreenshot(path: params.path, app: try optionalApp(params.app)))
+    case "screenshot": success(try captureScreenshot(path: params.path, annotate: params.annotate ?? false, app: try optionalApp(params.app), annotations: params.annotations ?? []))
     case "click": try dispatchClick(params)
     case "focus": success(try focus(target: required(params.target, "target")))
     case "set_value": try dispatchSetValue(params)

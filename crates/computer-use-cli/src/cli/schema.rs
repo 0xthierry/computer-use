@@ -111,12 +111,12 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         command: SessionCommand,
     },
-    /// Manage optional live screenshot/control streaming.
+    /// Optional future live screenshot/control streaming; currently returns not_implemented.
     Stream {
         #[command(subcommand)]
         command: StreamCommand,
     },
-    /// Manage the optional local dashboard.
+    /// Optional future local dashboard; currently returns not_implemented.
     Dashboard {
         #[command(subcommand)]
         command: DashboardCommand,
@@ -159,6 +159,7 @@ pub(crate) struct SnapshotArgs {
 #[derive(Debug, Args)]
 pub(crate) struct ScreenshotArgs {
     pub(crate) path: Option<PathBuf>,
+    /// Draw labels and boxes for refs from the latest fresh snapshot.
     #[arg(long)]
     pub(crate) annotate: bool,
 }

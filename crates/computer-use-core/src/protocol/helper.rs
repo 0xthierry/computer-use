@@ -4,7 +4,8 @@ use crate::policy::{MouseButton, ScrollDirection};
 
 use super::actions::{GetAttr, IsState, KeyPhase, MouseAction};
 use super::models::{
-    ActionResult, AppInfo, PermissionStatus, ScreenshotInfo, Snapshot, TargetSpec,
+    ActionResult, AppInfo, PermissionStatus, ScreenshotAnnotation, ScreenshotInfo, Snapshot,
+    TargetSpec,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -39,6 +40,7 @@ pub enum HelperRequest {
         path: Option<String>,
         annotate: bool,
         app: Option<String>,
+        annotations: Vec<ScreenshotAnnotation>,
     },
     Click {
         target: Box<TargetSpec>,

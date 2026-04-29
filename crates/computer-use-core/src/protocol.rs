@@ -11,5 +11,5 @@ pub use daemon::{
 pub use helper::{HelperRequest, HelperResponse};
 pub use models::{
     ActionResult, AppInfo, ElementInfo, ElementLocator, Frame, PermissionStatus, Point, RefId,
-    ScreenshotInfo, Snapshot, TargetSpec, WindowInfo,
+    ScreenshotAnnotation, ScreenshotInfo, Snapshot, TargetSpec, WindowInfo,
 };

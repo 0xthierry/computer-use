@@ -95,6 +95,18 @@ pub struct ScreenshotInfo {
     pub width: u32,
     pub height: u32,
     pub scale: f64,
+    #[serde(default)]
+    pub annotated: bool,
+    #[serde(rename = "annotationCount", default)]
+    pub annotation_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScreenshotAnnotation {
+    #[serde(rename = "refId")]
+    pub ref_id: String,
+    pub label: String,
+    pub frame: Frame,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

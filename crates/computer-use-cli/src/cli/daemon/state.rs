@@ -1,6 +1,6 @@
 use computer_use_core::{
     ComputerUseConfig, DaemonRequest, ElementInfo, ErrorBody, ErrorCode, HelperRequest, RpcRequest,
-    ScreenshotRequest, Snapshot, SnapshotRequest,
+    ScreenshotAnnotation, ScreenshotRequest, Snapshot, SnapshotRequest,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use super::util::{contains_app, helper_error, parse_error};
+use super::util::{contains_app, helper_error, parse_error, stale_ref};
 
 pub(super) struct DaemonState {
     pub(super) config: ComputerUseConfig,
@@ -125,6 +125,11 @@ impl DaemonState {
         let path = args
             .path
             .or_else(|| self.next_screenshot_path(session).ok());
+        let annotations = if args.annotate {
+            self.screenshot_annotations(session)?
+        } else {
+            Vec::new()
+        };
         let app = self
             .sessions
             .get(session)
@@ -133,6 +138,7 @@ impl DaemonState {
             path,
             annotate: args.annotate,
             app,
+            annotations,
         })?;
         if let Some(path) = data.get("path").and_then(Value::as_str) {
             self.session_mut(session).screenshots.push(path.to_string());
@@ -186,6 +192,36 @@ impl DaemonState {
             .into_owned())
     }
 
+    fn screenshot_annotations(
+        &self,
+        session: &str,
+    ) -> Result<Vec<ScreenshotAnnotation>, ErrorBody> {
+        let cached = self
+            .sessions
+            .get(session)
+            .and_then(|state| state.snapshot.as_ref())
+            .ok_or_else(stale_ref)?;
+        if cached.expires_at <= Instant::now() {
+            return Err(stale_ref());
+        }
+        let annotations = cached
+            .refs
+            .iter()
+            .filter_map(|(ref_id, element)| {
+                element.frame.as_ref().map(|frame| ScreenshotAnnotation {
+                    ref_id: ref_id.clone(),
+                    label: annotation_label(ref_id, element),
+                    frame: frame.clone(),
+                })
+            })
+            .take(120)
+            .collect::<Vec<_>>();
+        if annotations.is_empty() {
+            return Err(stale_ref());
+        }
+        Ok(annotations)
+    }
+
     fn check_app_policy(&self, bundle_id: &str) -> Result<(), ErrorBody> {
         if contains_app(&self.config.denied_apps, bundle_id) {
             return Err(ErrorBody::new(
@@ -203,6 +239,16 @@ impl DaemonState {
         }
         Ok(())
     }
+}
+
+fn annotation_label(ref_id: &str, element: &ElementInfo) -> String {
+    let detail = element
+        .name
+        .as_deref()
+        .or(element.value.as_deref())
+        .unwrap_or(&element.role);
+    let truncated = detail.chars().take(32).collect::<String>();
+    format!("@{ref_id} {truncated}")
 }
 
 #[cfg(test)]
@@ -239,5 +285,64 @@ mod tests {
                 .code,
             ErrorCode::PolicyDenied
         );
+    }
+
+    #[test]
+    fn screenshot_annotations_require_a_fresh_snapshot() {
+        let state = DaemonState::new(ComputerUseConfig::default(), None);
+
+        assert_eq!(
+            state
+                .screenshot_annotations("missing")
+                .expect_err("missing snapshot")
+                .code,
+            ErrorCode::StaleRef
+        );
+    }
+
+    #[test]
+    fn screenshot_annotations_use_cached_ref_frames() {
+        let mut state = DaemonState::new(ComputerUseConfig::default(), None);
+        let frame = computer_use_core::Frame {
+            x: 10.0,
+            y: 20.0,
+            width: 30.0,
+            height: 40.0,
+        };
+        let mut refs = BTreeMap::new();
+        refs.insert(
+            "e0".to_string(),
+            ElementInfo {
+                role: "AXButton".to_string(),
+                name: Some("OK".to_string()),
+                value: None,
+                frame: Some(frame.clone()),
+                actions: Vec::new(),
+                enabled: Some(true),
+                focused: None,
+                editable: None,
+                locator: None,
+            },
+        );
+        state.sessions.insert(
+            "default".to_string(),
+            SessionState {
+                current_app: None,
+                snapshot: Some(CachedSnapshot {
+                    snapshot_id: "snap_test".to_string(),
+                    expires_at: Instant::now() + Duration::from_secs(30),
+                    refs,
+                }),
+                screenshots: Vec::new(),
+            },
+        );
+
+        let annotations = state
+            .screenshot_annotations("default")
+            .expect("fresh snapshot annotations");
+        assert_eq!(annotations.len(), 1);
+        assert_eq!(annotations[0].ref_id, "e0");
+        assert_eq!(annotations[0].label, "@e0 OK");
+        assert_eq!(annotations[0].frame, frame);
     }
 }

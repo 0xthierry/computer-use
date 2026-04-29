@@ -75,6 +75,14 @@ struct ScreenshotInfo: Codable {
     let width: UInt32
     let height: UInt32
     let scale: Double
+    let annotated: Bool
+    let annotationCount: Int
+}
+
+struct ScreenshotAnnotation: Codable {
+    let refId: String
+    let label: String
+    let frame: Frame
 }
 
 struct Snapshot: Codable {

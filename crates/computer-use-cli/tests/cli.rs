@@ -13,13 +13,18 @@ fn doctor_json_returns_standard_success_response() {
 }
 
 #[test]
-fn optional_stream_is_explicitly_not_implemented() {
-    let mut cmd = Command::cargo_bin("computer-use").expect("binary exists");
-    cmd.args(["stream", "status", "--json"])
-        .assert()
-        .code(2)
-        .stderr(predicate::str::contains("not_implemented"))
-        .stderr(predicate::str::contains("optional later feature"));
+fn optional_stream_and_dashboard_are_explicitly_not_implemented() {
+    for args in [
+        ["stream", "status", "--json"],
+        ["dashboard", "status", "--json"],
+    ] {
+        let mut cmd = Command::cargo_bin("computer-use").expect("binary exists");
+        cmd.args(args)
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains("not_implemented"))
+            .stderr(predicate::str::contains("optional later feature"));
+    }
 }
 
 #[test]

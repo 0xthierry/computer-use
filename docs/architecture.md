@@ -168,7 +168,7 @@ Runtime failures use a JSON error envelope on stderr when `--json` is set:
 - a text tree;
 - a map of refs keyed as `eN`.
 
-External commands use refs as `@eN`; daemon internals normalize to `eN`. Refs expire after `ref_expiry_ms` and are invalidated by mutating actions. Mutating action responses include `invalidatedSnapshot` when a cached snapshot was invalidated.
+External commands use refs as `@eN`; daemon internals normalize to `eN`. Refs expire after `ref_expiry_ms` and are invalidated by mutating actions. Mutating action responses include `invalidatedSnapshot` when a cached snapshot was invalidated. `screenshot --annotate` uses the latest fresh snapshot's ref frames to draw basic boxes and labels; it returns `stale_ref` when no fresh framed refs are available.
 
 ## Safety model
 
@@ -207,4 +207,4 @@ The CLI cannot infer every destructive/external action from arbitrary UI content
 - Helper packaging is a simple dev app bundle copied by `computer-use install`.
 - SwiftPM validation is blocked on this host; use `scripts/build-helper-swiftc.sh` until the host CLT issue is fixed.
 - `stream` and `dashboard` are optional future features and intentionally return clean `not_implemented` errors.
-- Screenshot annotation flag is accepted and routed, but image annotation overlays are not yet implemented.
+- Screenshot annotations are basic ref/frame boxes and labels from the latest fresh snapshot; richer multi-display coordinate metadata remains future work.

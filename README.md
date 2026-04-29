@@ -43,7 +43,7 @@ Known limits:
 - macOS only; target minimum is macOS 15.
 - Development/unsigned helper only. Notarized release packaging is future work.
 - SwiftPM is blocked on this host by a Command Line Tools `PackageDescription` mismatch. Use `scripts/build-helper-swiftc.sh` for helper validation until the host toolchain is fixed. See `docs/swiftpm-blocker.md`.
-- `stream` and `dashboard` are intentionally clean `not_implemented` optional future features.
+- `screenshot --annotate` draws basic boxes/labels for refs from the latest fresh snapshot; `stream` and `dashboard` remain intentionally clean `not_implemented` optional future features.
 
 ## Architecture
 
@@ -127,10 +127,11 @@ computer-use click @e1 --json
 computer-use focus @e2 --json
 computer-use keyboard type "hello" --json
 computer-use screenshot target/shot.png --json
+computer-use screenshot target/annotated.png --annotate --json
 computer-use doctor --json
 ```
 
-Refs such as `@e1` come from the latest `snapshot`. Refs are normalized internally as `e1`. Mutating actions invalidate the cached snapshot, so take a fresh snapshot before the next ref-targeted action.
+Refs such as `@e1` come from the latest `snapshot`. Refs are normalized internally as `e1`. Mutating actions invalidate the cached snapshot, so take a fresh snapshot before the next ref-targeted action. `screenshot --annotate` also requires a fresh snapshot so it can draw that snapshot's ref frames.
 
 ## Commands
 
