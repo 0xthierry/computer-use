@@ -158,6 +158,14 @@ Runtime failures use a JSON error envelope on stderr when `--json` is set:
 }
 ```
 
+## Generic app resolution and waits
+
+`open`, `activate`, and app waits use generic app matching for coding-agent workflows. App targets may be exact app names, case-insensitive names, unambiguous partial names, explicit bundle ids (`--bundle-id`), or explicit `.app` paths (`--path`). The Swift helper reports regular installed/running apps, while the Rust daemon applies deterministic matching and returns machine-actionable `ambiguous_app` or `app_not_found` errors with suggestions when a target cannot be resolved.
+
+`wait` is intentionally generic: it supports `--seconds`, `--app ... --frontmost`, and `--app ... --running` with `--timeout-ms`. Timeouts return `timeout` errors with recovery guidance instead of sleeping indefinitely.
+
+`batch` stops on first failure by default and preserves each child command's structured `success`, `data`, or `error` in the result array. `--continue-on-error` runs all children.
+
 ## Snapshot/ref model
 
 `snapshot` returns:

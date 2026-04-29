@@ -16,6 +16,7 @@ use super::schema::{
     SessionCommand, SkillsCommand,
 };
 use super::skills;
+use super::wait;
 
 pub(crate) fn run(cli: Cli, started: Instant) -> Result<(), CliExit> {
     let config = load_config(&cli)?;
@@ -34,6 +35,7 @@ fn execute(cli: &Cli, config: &ComputerUseConfig, started: Instant) -> Result<()
         Commands::Session { command } => handle_session(cli, config, command, started),
         Commands::Skills { command } => handle_skills(cli, command, started),
         Commands::Install => install::handle_install(cli, config, started),
+        Commands::Wait(args) => wait::handle_wait(cli, config, args, started),
         Commands::Batch(args) => batch::handle_batch(cli, args, started),
         Commands::Stream { .. } => optional_not_implemented("stream"),
         Commands::Dashboard { .. } => optional_not_implemented("dashboard"),

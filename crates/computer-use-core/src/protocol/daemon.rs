@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::app_match::AppTargetSpec;
 use crate::output::ErrorBody;
 use crate::policy::{ApprovalScope, MouseButton, ScrollDirection};
 
@@ -27,10 +28,10 @@ pub struct RpcResponse {
 pub enum DaemonRequest {
     Apps,
     Open {
-        app: String,
+        target: AppTargetSpec,
     },
     Activate {
-        app: String,
+        target: AppTargetSpec,
     },
     Snapshot(SnapshotRequest),
     Screenshot(ScreenshotRequest),

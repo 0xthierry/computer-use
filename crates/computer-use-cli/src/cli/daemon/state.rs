@@ -1,6 +1,6 @@
 use computer_use_core::{
-    ComputerUseConfig, DaemonRequest, ElementInfo, ErrorBody, ErrorCode, HelperRequest, RpcRequest,
-    ScreenshotAnnotation, ScreenshotRequest, Snapshot, SnapshotRequest,
+    AppInfo, AppTargetSpec, ComputerUseConfig, DaemonRequest, ElementInfo, ErrorBody, ErrorCode,
+    HelperRequest, RpcRequest, ScreenshotAnnotation, ScreenshotRequest, Snapshot, SnapshotRequest,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -46,8 +46,10 @@ impl DaemonState {
     pub(super) fn handle(&mut self, rpc: RpcRequest) -> Result<Value, ErrorBody> {
         match rpc.request {
             DaemonRequest::Apps => self.call_helper(&HelperRequest::ListApps),
-            DaemonRequest::Open { app } => self.open_or_activate(&rpc.session, app, true),
-            DaemonRequest::Activate { app } => self.open_or_activate(&rpc.session, app, false),
+            DaemonRequest::Open { target } => self.open_or_activate(&rpc.session, target, true),
+            DaemonRequest::Activate { target } => {
+                self.open_or_activate(&rpc.session, target, false)
+            }
             DaemonRequest::Snapshot(args) => self.snapshot(&rpc.session, args),
             DaemonRequest::Screenshot(args) => self.screenshot(&rpc.session, args),
             DaemonRequest::Click(args) => self.click(&rpc.session, args),
@@ -94,14 +96,11 @@ impl DaemonState {
     fn open_or_activate(
         &mut self,
         session: &str,
-        app: String,
+        target: AppTargetSpec,
         open: bool,
     ) -> Result<Value, ErrorBody> {
-        let request = if open {
-            HelperRequest::Open { app }
-        } else {
-            HelperRequest::Activate { app }
-        };
+        let resolved = self.resolve_app_target(&target)?;
+        let request = app_helper_request(resolved, open);
         let data = self.call_helper(&request)?;
         let app_id = data
             .pointer("/app/bundleId")
@@ -110,6 +109,26 @@ impl DaemonState {
         self.check_app_policy(app_id)?;
         self.session_mut(session).current_app = Some(app_id.to_string());
         Ok(data)
+    }
+
+    fn resolve_app_target(&self, target: &AppTargetSpec) -> Result<AppTargetSpec, ErrorBody> {
+        if target.path.is_some() {
+            return Ok(target.clone());
+        }
+        let data = self.call_helper(&HelperRequest::ListApps)?;
+        let apps = data
+            .get("apps")
+            .cloned()
+            .map(serde_json::from_value::<Vec<AppInfo>>)
+            .transpose()
+            .map_err(parse_error)?
+            .unwrap_or_default();
+        let matched = computer_use_core::match_app(&apps, target)?;
+        Ok(AppTargetSpec {
+            name: Some(matched.name),
+            bundle_id: (!matched.bundle_id.is_empty()).then_some(matched.bundle_id),
+            path: matched.path,
+        })
     }
 
     fn snapshot(&mut self, session: &str, args: SnapshotRequest) -> Result<Value, ErrorBody> {
@@ -238,6 +257,27 @@ impl DaemonState {
             ));
         }
         Ok(())
+    }
+}
+
+fn app_helper_request(target: AppTargetSpec, open: bool) -> HelperRequest {
+    let AppTargetSpec {
+        name,
+        bundle_id,
+        path,
+    } = target;
+    if open {
+        HelperRequest::Open {
+            app: name,
+            bundle_id,
+            app_path: path,
+        }
+    } else {
+        HelperRequest::Activate {
+            app: name,
+            bundle_id,
+            app_path: path,
+        }
     }
 }
 

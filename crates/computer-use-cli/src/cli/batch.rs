@@ -10,18 +10,25 @@ use super::schema::{BatchArgs, Cli};
 pub(crate) fn handle_batch(cli: &Cli, args: &BatchArgs, started: Instant) -> Result<(), CliExit> {
     let commands = batch_commands(args)?;
     let mut results = Vec::new();
+    let mut stopped_on_failure = false;
+    let stop_on_failure = args.bail || !args.continue_on_error;
     for command in commands {
         let result = run_batch_command(cli, &command)?;
-        let failed = !result
-            .get("success")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        results.push(json!({ "command": command, "result": result }));
-        if failed && args.bail {
+        let failed = !result.success;
+        results.push(result.into_json(command));
+        if failed && stop_on_failure {
+            stopped_on_failure = true;
             break;
         }
     }
-    print_value(cli.json, json!({ "results": results }), started)
+    print_value(
+        cli.json,
+        json!({
+            "results": results,
+            "stoppedOnFailure": stopped_on_failure,
+        }),
+        started,
+    )
 }
 
 fn batch_commands(args: &BatchArgs) -> Result<Vec<Vec<String>>, CliExit> {
@@ -38,7 +45,32 @@ fn batch_commands(args: &BatchArgs) -> Result<Vec<Vec<String>>, CliExit> {
         .collect()
 }
 
-fn run_batch_command(cli: &Cli, args: &[String]) -> Result<Value, CliExit> {
+struct BatchCommandResult {
+    success: bool,
+    data: Option<Value>,
+    error: Option<Value>,
+}
+
+impl BatchCommandResult {
+    fn into_json(self, command: Vec<String>) -> Value {
+        let mut value = json!({
+            "command": command.join(" "),
+            "argv": command,
+            "success": self.success,
+        });
+        if let Some(object) = value.as_object_mut() {
+            if let Some(data) = self.data {
+                object.insert("data".to_string(), data);
+            }
+            if let Some(error) = self.error {
+                object.insert("error".to_string(), error);
+            }
+        }
+        value
+    }
+}
+
+fn run_batch_command(cli: &Cli, args: &[String]) -> Result<BatchCommandResult, CliExit> {
     let exe = std::env::current_exe().map_err(io_exit)?;
     let mut command = ProcessCommand::new(exe);
     command.arg("--session").arg(&cli.session);
@@ -55,6 +87,18 @@ fn run_batch_command(cli: &Cli, args: &[String]) -> Result<Value, CliExit> {
     } else {
         &output.stderr
     };
+    let value = parse_child_json(bytes)?;
+    Ok(BatchCommandResult {
+        success: value
+            .get("success")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        data: value.get("data").cloned(),
+        error: value.get("error").cloned(),
+    })
+}
+
+fn parse_child_json(bytes: &[u8]) -> Result<Value, CliExit> {
     serde_json::from_slice(bytes).map_err(|error| {
         CliExit::new(
             ErrorCode::Io,

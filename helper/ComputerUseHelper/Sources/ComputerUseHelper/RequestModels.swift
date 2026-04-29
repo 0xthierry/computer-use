@@ -9,6 +9,8 @@ struct RequestParams: Decodable {
     let prompt: Bool?
     let permission: String?
     let app: String?
+    let bundleId: String?
+    let appPath: String?
     let interactive: Bool?
     let compact: Bool?
     let depth: Int?
@@ -42,7 +44,7 @@ struct RequestParams: Decodable {
     static let empty = RequestParams()
 
     init() {
-        prompt = nil; permission = nil; app = nil; interactive = nil; compact = nil; depth = nil
+        prompt = nil; permission = nil; app = nil; bundleId = nil; appPath = nil; interactive = nil; compact = nil; depth = nil
         focused = nil; window = nil; urls = nil; contentBoundaries = nil; session = nil
         screenshotPath = nil; path = nil; annotate = nil; annotations = nil; target = nil; start = nil; end = nil
         button = nil; count = nil; value = nil; text = nil; key = nil; phase = nil
@@ -55,6 +57,8 @@ struct RequestParams: Decodable {
         prompt = try c.decodeIfPresent(Bool.self, forKey: .prompt)
         permission = try c.decodeIfPresent(String.self, forKey: .permission)
         app = try c.decodeIfPresent(String.self, forKey: .app)
+        bundleId = try c.decodeIfPresent(String.self, forKey: .bundleId)
+        appPath = try c.decodeIfPresent(String.self, forKey: .appPath)
         interactive = try c.decodeIfPresent(Bool.self, forKey: .interactive)
         compact = try c.decodeIfPresent(Bool.self, forKey: .compact)
         depth = try c.decodeIfPresent(Int.self, forKey: .depth)
@@ -88,6 +92,8 @@ struct RequestParams: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case prompt, permission, app, interactive, compact, depth, focused, window, urls
+        case bundleId = "bundle_id"
+        case appPath = "app_path"
         case contentBoundaries = "content_boundaries"
         case session
         case screenshotPath = "screenshot_path"

@@ -122,6 +122,9 @@ pkill -f 'computer-use __daemon' || true
 ```bash
 computer-use apps --json
 computer-use open TextEdit --json
+computer-use open Brave --json
+computer-use open --bundle-id com.brave.Browser --json
+computer-use wait --app Brave --frontmost --timeout-ms 5000 --json
 computer-use snapshot --app TextEdit -i --json
 computer-use click @e1 --json
 computer-use focus @e2 --json
@@ -137,7 +140,7 @@ Refs such as `@e1` come from the latest `snapshot`. Refs are normalized internal
 
 Implemented command groups:
 
-- App/session setup: `apps`, `open`, `activate`, `session list|current|close`.
+- App/session setup: `apps`, `open`, `activate`, `wait`, `session list|current|close`.
 - Observation: `snapshot`, `screenshot`, `doctor`, `permissions status`.
 - Element actions: `click`, `dblclick`, `rightclick`, `focus`, `fill`, `set-value`, `type`, `keyboard type`, `press`, `keydown`, `keyup`, `scroll`, `scrollintoview`, `drag`, `action`, `actions`.
 - Element queries: `get text|value|attr|box`, `is enabled|focused|visible`.
@@ -149,6 +152,37 @@ Optional future features that currently return explicit `not_implemented` JSON e
 
 - `stream *`
 - `dashboard *`
+
+## Generic agent workflow
+
+App names are resolved generically, not browser-specifically. `open` and `activate` accept exact names, case-insensitive names, unambiguous partial names, explicit bundle ids, and explicit app paths:
+
+```bash
+computer-use open Brave --json
+computer-use open 'Brave Browser' --json
+computer-use open --bundle-id com.brave.Browser --json
+computer-use activate --bundle-id com.brave.Browser --json
+```
+
+If multiple apps match, the command fails with `ambiguous_app` and includes app suggestions. If no app matches, it fails with `app_not_found` and any useful suggestions.
+
+Generic waits help agents sequence app automation without app-specific modes:
+
+```bash
+computer-use wait --seconds 2 --json
+computer-use wait --app Brave --frontmost --timeout-ms 5000 --json
+computer-use wait --app TextEdit --running --json
+```
+
+A generic browser-like flow can be expressed with regular app primitives:
+
+```bash
+computer-use open Brave --json
+computer-use wait --app Brave --frontmost --json
+computer-use press Command+L --json
+computer-use type 'pi.dev' --json
+computer-use press Enter --json
+```
 
 ## Batch mode
 
@@ -169,7 +203,18 @@ printf '%s\n' '[["config","path"], ["skills","list"]]' | \
   computer-use batch --json-stdin --json
 ```
 
-Use `--bail` to stop after the first failing command.
+Batch stops on the first failed child command by default and returns a result array with each command's `success`, `data`, or `error`. Use `--continue-on-error` to run every command.
+
+```bash
+computer-use batch --json \
+  "open Brave" \
+  "wait --app Brave --frontmost --timeout-ms 5000" \
+  "press Command+L" \
+  "type pi.dev" \
+  "press Enter" \
+  "wait --seconds 2" \
+  "screenshot /tmp/pi-dev.png"
+```
 
 ## Approvals and app policy
 

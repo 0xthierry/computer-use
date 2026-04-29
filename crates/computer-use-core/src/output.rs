@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 pub enum ErrorCode {
     InvalidArguments,
     NotImplemented,
+    AppNotFound,
+    AmbiguousApp,
+    Timeout,
     HelperUnavailable,
     PermissionDenied,
     StaleRef,
@@ -15,11 +18,23 @@ pub enum ErrorCode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppSuggestion {
+    pub name: String,
+    #[serde(rename = "bundleId")]
+    pub bundle_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub running: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorBody {
     pub code: ErrorCode,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestions: Option<Vec<AppSuggestion>>,
 }
 
 impl ErrorBody {
@@ -28,11 +43,17 @@ impl ErrorBody {
             code,
             message: message.into(),
             recovery: None,
+            suggestions: None,
         }
     }
 
     pub fn with_recovery(mut self, recovery: impl Into<String>) -> Self {
         self.recovery = Some(recovery.into());
+        self
+    }
+
+    pub fn with_suggestions(mut self, suggestions: Vec<AppSuggestion>) -> Self {
+        self.suggestions = Some(suggestions);
         self
     }
 }
@@ -107,5 +128,27 @@ mod tests {
         assert_eq!(value["error"]["recovery"], "Run snapshot again.");
         assert_eq!(value["duration_ms"], 9);
         assert!(value.get("data").is_none());
+    }
+
+    #[test]
+    fn failure_response_can_include_app_suggestions() {
+        let response: StandardResponse<Value> = StandardResponse::failure(
+            ErrorBody::new(ErrorCode::AmbiguousApp, "multiple").with_suggestions(vec![
+                AppSuggestion {
+                    name: "Brave Browser".to_string(),
+                    bundle_id: "com.brave.Browser".to_string(),
+                    path: Some("/Applications/Brave Browser.app".to_string()),
+                    running: true,
+                },
+            ]),
+            1,
+        );
+        let value = serde_json::to_value(response).expect("response serializes");
+
+        assert_eq!(value["error"]["code"], "ambiguous_app");
+        assert_eq!(
+            value["error"]["suggestions"][0]["bundleId"],
+            "com.brave.Browser"
+        );
     }
 }

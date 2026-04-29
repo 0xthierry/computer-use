@@ -10,7 +10,7 @@ Implemented:
 - Refactored CLI modules for schema, argument parsing, dispatch, handlers, output, batch, install, skills, and daemon client/server code.
 - On-demand Rust daemon using a local Unix-domain-socket JSON protocol.
 - Swift helper JSON protocol over stdin/stdout.
-- Helper-backed app discovery/open/activate, permission status/request, snapshots, screenshots, actions, element queries, raw mouse, keyboard/text input, approvals, sessions, batch mode, install, and bundled skills.
+- Helper-backed app discovery/open/activate, generic app waits, permission status/request, snapshots, screenshots, actions, element queries, raw mouse, keyboard/text input, approvals, sessions, batch mode, install, and bundled skills.
 - Real macOS APIs for gated E2E behavior.
 - Repeatable quality gate passing locally.
 
@@ -40,8 +40,8 @@ Delivered:
 Delivered helper commands and APIs:
 
 - status/permissions using `AXIsProcessTrusted`, `AXIsProcessTrustedWithOptions`, `CGPreflightScreenCaptureAccess`, and `CGRequestScreenCaptureAccess`;
-- list apps via `NSWorkspace.shared.runningApplications`;
-- open/activate apps by name or bundle identifier;
+- list regular running and installed apps via `NSWorkspace` and application-directory scanning;
+- open/activate apps by exact, case-insensitive, unambiguous partial name, bundle identifier, or app path;
 - bounded AX tree traversal;
 - helper JSON request dispatch.
 
@@ -143,7 +143,7 @@ Delivered:
 
 - string batch mode;
 - JSON stdin batch mode;
-- `--bail` behavior;
+- default stop-on-failure batch behavior plus `--continue-on-error`;
 - session management commands;
 - bundled skills/instructions:
   - `core`,
@@ -163,6 +163,7 @@ Implemented helper-backed commands:
 apps
 open
 activate
+wait
 snapshot
 screenshot
 click / dblclick / rightclick

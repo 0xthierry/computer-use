@@ -31,9 +31,9 @@ pub(crate) enum Commands {
     /// List running/recent/installed applications.
     Apps,
     /// Launch or activate an app and start a session.
-    Open { app: String },
+    Open(AppTargetArgs),
     /// Bring an app to the foreground.
-    Activate { app: String },
+    Activate(AppTargetArgs),
     /// Capture app/window state, accessibility tree, refs, and screenshot metadata.
     Snapshot(SnapshotArgs),
     /// Capture a screenshot of the current target.
@@ -90,6 +90,8 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         command: MouseCommand,
     },
+    /// Wait for time or a generic app condition.
+    Wait(WaitArgs),
     /// Run multiple commands in order.
     Batch(BatchArgs),
     /// Install or update the macOS helper app.
@@ -134,6 +136,18 @@ pub(crate) enum Commands {
     /// Internal daemon entrypoint. Not part of the public CLI.
     #[command(name = "__daemon", hide = true)]
     Daemon(DaemonArgs),
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct AppTargetArgs {
+    /// App name or unambiguous partial name.
+    pub(crate) app: Option<String>,
+    /// Match an app by bundle identifier.
+    #[arg(long)]
+    pub(crate) bundle_id: Option<String>,
+    /// Match an app by .app bundle path.
+    #[arg(long)]
+    pub(crate) path: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]
@@ -206,11 +220,37 @@ pub(crate) struct DragArgs {
 }
 
 #[derive(Debug, Args)]
+pub(crate) struct WaitArgs {
+    /// Sleep for this many seconds.
+    #[arg(long)]
+    pub(crate) seconds: Option<f64>,
+    /// App name, bundle id, or unambiguous partial name.
+    #[arg(long)]
+    pub(crate) app: Option<String>,
+    /// Match the waited app by bundle identifier.
+    #[arg(long)]
+    pub(crate) bundle_id: Option<String>,
+    /// Wait until the app is frontmost.
+    #[arg(long)]
+    pub(crate) frontmost: bool,
+    /// Wait until the app is running.
+    #[arg(long)]
+    pub(crate) running: bool,
+    /// Maximum wait for app conditions.
+    #[arg(long, default_value_t = 5000)]
+    pub(crate) timeout_ms: u64,
+}
+
+#[derive(Debug, Args)]
 pub(crate) struct BatchArgs {
     pub(crate) commands: Vec<String>,
     #[arg(long)]
     pub(crate) json_stdin: bool,
+    /// Continue running later commands after a command fails.
     #[arg(long)]
+    pub(crate) continue_on_error: bool,
+    /// Deprecated: batch now stops on first failure by default.
+    #[arg(long, hide = true)]
     pub(crate) bail: bool,
 }
 

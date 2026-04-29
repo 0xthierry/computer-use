@@ -10,11 +10,13 @@ struct ErrorBody: Codable, Error {
     let code: String
     let message: String
     let recovery: String?
+    let suggestions: [AppSuggestion]?
 
-    init(code: String, message: String, recovery: String? = nil) {
+    init(code: String, message: String, recovery: String? = nil, suggestions: [AppSuggestion]? = nil) {
         self.code = code
         self.message = message
         self.recovery = recovery
+        self.suggestions = suggestions
     }
 }
 
@@ -23,6 +25,13 @@ struct EmptyData: Encodable {}
 struct PermissionStatus: Codable {
     let accessibilityTrusted: Bool
     let screenCapturePreflight: Bool
+}
+
+struct AppSuggestion: Codable {
+    let name: String
+    let bundleId: String
+    let path: String?
+    let running: Bool
 }
 
 struct AppInfo: Codable {

@@ -16,6 +16,7 @@ const HELP_CASES: &[Case] = &[
     ("keyboard help", &["keyboard", "--help"]),
     ("get help", &["get", "--help"]),
     ("mouse help", &["mouse", "--help"]),
+    ("wait help", &["wait", "--help"]),
     ("approvals help", &["approvals", "--help"]),
     ("session help", &["session", "--help"]),
     ("skills help", &["skills", "--help"]),
@@ -43,6 +44,7 @@ const SAFE_SUCCESS_CASES: &[Case] = &[
     ("session current", &["session", "current", "--json"]),
     ("skills list", &["skills", "list", "--json"]),
     ("skills get", &["skills", "get", "core", "--json"]),
+    ("wait seconds", &["wait", "--seconds", "0", "--json"]),
     (
         "batch string",
         &["batch", "config path", "skills list", "--json"],
@@ -85,6 +87,15 @@ const OPTIONAL_NOT_IMPLEMENTED: &[Case] = &[
     ("stream status", &["stream", "status", "--json"]),
     ("dashboard status", &["dashboard", "status", "--json"]),
 ];
+
+const APP_NOT_FOUND_CASES: &[Case] = &[(
+    "open missing app",
+    &[
+        "open",
+        "definitely-not-installed-computer-use-app",
+        "--json",
+    ],
+)];
 
 #[test]
 fn command_help_and_safe_json_contracts() {
@@ -130,6 +141,16 @@ fn app_open_snapshot_and_stale_ref_contracts() {
     );
     for (name, args) in STALE_REF_CASES {
         assert_json_error_contract(name, args, "stale_ref");
+    }
+    for (name, args) in APP_NOT_FOUND_CASES {
+        let error = assert_json_error_contract(name, args, "app_not_found");
+        assert!(
+            error
+                .pointer("/error/suggestions")
+                .and_then(Value::as_array)
+                .is_some(),
+            "app_not_found should include suggestions array: {error:#}"
+        );
     }
 }
 

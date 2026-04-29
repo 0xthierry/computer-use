@@ -7,8 +7,8 @@ func dispatch(_ request: HelperRequest) throws {
     case "status": success(permissionStatus(prompt: params.prompt ?? false))
     case "request_permission": success(requestPermission(params.permission ?? ""))
     case "list_apps": success(AppsData(apps: listApps()))
-    case "open": success(AppData(app: try openApp(required(params.app, "app"))))
-    case "activate": success(AppData(app: try activateApp(required(params.app, "app"))))
+    case "open": success(AppData(app: try openApp(appTarget(params))))
+    case "activate": success(AppData(app: try activateApp(appTarget(params))))
     case "snapshot": success(try snapshot(options: snapshotOptions(params)))
     case "screenshot": success(try captureScreenshot(path: params.path, annotate: params.annotate ?? false, app: try optionalApp(params.app), annotations: params.annotations ?? []))
     case "click": try dispatchClick(params)
@@ -44,6 +44,10 @@ func snapshotOptions(_ params: RequestParams) -> SnapshotOptions {
 func optionalApp(_ app: String?) throws -> NSRunningApplication? {
     guard let app else { return nil }
     return try frontmostOrNamedApp(app)
+}
+
+func appTarget(_ params: RequestParams) -> AppTarget {
+    AppTarget(name: params.app, bundleId: params.bundleId, path: params.appPath)
 }
 
 func required<T>(_ value: T?, _ name: String) throws -> T {

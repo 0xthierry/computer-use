@@ -19,10 +19,14 @@ pub enum HelperRequest {
     },
     ListApps,
     Open {
-        app: String,
+        app: Option<String>,
+        bundle_id: Option<String>,
+        app_path: Option<String>,
     },
     Activate {
-        app: String,
+        app: Option<String>,
+        bundle_id: Option<String>,
+        app_path: Option<String>,
     },
     Snapshot {
         app: Option<String>,

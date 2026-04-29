@@ -1,17 +1,23 @@
 use computer_use_core::{
-    DaemonRequest, ErrorCode, GetAttr, KeyPhase, MouseAction, MouseButton, ScreenshotRequest,
-    SnapshotRequest,
+    AppTargetSpec, DaemonRequest, ErrorBody, ErrorCode, GetAttr, KeyPhase, MouseAction,
+    MouseButton, ScreenshotRequest, SnapshotRequest,
 };
 
 use super::args;
 use super::output::CliExit;
-use super::schema::{Commands, GetCommand, IsCommand, KeyboardCommand, MouseCommand};
+use super::schema::{
+    AppTargetArgs, Commands, GetCommand, IsCommand, KeyboardCommand, MouseCommand,
+};
 
 pub(crate) fn daemon_request(command: &Commands) -> Result<DaemonRequest, CliExit> {
     match command {
         Commands::Apps => Ok(DaemonRequest::Apps),
-        Commands::Open { app } => Ok(DaemonRequest::Open { app: app.clone() }),
-        Commands::Activate { app } => Ok(DaemonRequest::Activate { app: app.clone() }),
+        Commands::Open(args) => Ok(DaemonRequest::Open {
+            target: app_target(args)?,
+        }),
+        Commands::Activate(args) => Ok(DaemonRequest::Activate {
+            target: app_target(args)?,
+        }),
         Commands::Snapshot(args) => Ok(DaemonRequest::Snapshot(SnapshotRequest {
             interactive: args.interactive,
             compact: args.compact,
@@ -81,6 +87,37 @@ pub(crate) fn daemon_request(command: &Commands) -> Result<DaemonRequest, CliExi
             2,
         )),
     }
+}
+
+fn app_target(args: &AppTargetArgs) -> Result<AppTargetSpec, CliExit> {
+    let provided = usize::from(args.app.is_some())
+        + usize::from(args.bundle_id.is_some())
+        + usize::from(args.path.is_some());
+    if provided == 0 {
+        return Err(arg_exit(ErrorBody::new(
+            ErrorCode::InvalidArguments,
+            "app target is required; provide one of app, --bundle-id, or --path",
+        )));
+    }
+    if provided > 1 {
+        return Err(arg_exit(ErrorBody::new(
+            ErrorCode::InvalidArguments,
+            "provide only one of app, --bundle-id, or --path",
+        )));
+    }
+    if let Some(app) = &args.app {
+        return Ok(AppTargetSpec::name(app.clone()));
+    }
+    if let Some(bundle_id) = &args.bundle_id {
+        return Ok(AppTargetSpec::bundle_id(bundle_id.clone()));
+    }
+    if let Some(path) = &args.path {
+        return screenshot_path_arg(path).map(AppTargetSpec::path);
+    }
+    Err(arg_exit(ErrorBody::new(
+        ErrorCode::InvalidArguments,
+        "app target is required; provide one of app, --bundle-id, or --path",
+    )))
 }
 
 fn keyboard_request(command: &KeyboardCommand) -> Result<DaemonRequest, CliExit> {
